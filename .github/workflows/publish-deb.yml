@@ -2,7 +2,7 @@ name: Build & Publish syspulse .deb to Nexus (APT)
 
 on:
   push:
-    branches: ["release"]
+    branches: ["main"]
   workflow_dispatch:
 
 env:
