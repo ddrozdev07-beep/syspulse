@@ -27,7 +27,6 @@ jobs:
         run: |
           mkdir -p dist
           GOOS=linux GOARCH=amd64 CGO_ENABLED=0 go build -o dist/syspulse .
-          echo "Binary built: $(ls -lh dist/syspulse)"
 
       - name: Package as .deb
         id: pack
@@ -35,8 +34,6 @@ jobs:
           set -euo pipefail
           PKG=syspulse
           VER=$(grep -oP 'const Version = "\K[0-9.]+' main.go)
-          echo "Building package ${PKG} version ${VER}"
-          echo "pkg_ver=${VER}" >> "$GITHUB_OUTPUT"
 
           ROOT="build/${PKG}_${VER}"
           mkdir -p "${ROOT}/DEBIAN" "${ROOT}/usr/bin"
@@ -48,19 +45,19 @@ jobs:
 
           dpkg-deb --build --root-owner-group "${ROOT}" \
             "dist/${PKG}_${VER}_amd64.deb"
-          echo "deb_path=dist/${PKG}_${VER}_amd64.deb" >> "$GITHUB_OUTPUT"
+
+          printf 'pkg_ver=%s\n' "${VER}" >> "$GITHUB_OUTPUT"
+          printf 'deb_path=dist/%s_%s_amd64.deb\n' "${PKG}" "${VER}" >> "$GITHUB_OUTPUT"
 
       - name: Upload .deb to Nexus
         run: |
           set -euo pipefail
-          DEB=$(basename "${{ steps.pack.outputs.deb_path }}")
           URL="http://${{ secrets.NEXUS_HOST }}:8081/repository/syspulse/"
           curl --fail --silent --show-error \
             --user "${{ secrets.NEXUS_USER }}:${{ secrets.NEXUS_PASSWORD }}" \
             -H "Content-Type: multipart/form-data" \
             --data-binary "@${{ steps.pack.outputs.deb_path }}" \
             "${URL}"
-          echo "Package ${DEB} deployed to Nexus."
 
       - name: Verify install via apt in Ubuntu container
         run: |
@@ -73,7 +70,8 @@ jobs:
               set -euo pipefail
               apt-get update -y
               apt-get install -y --no-install-recommends ca-certificates
-              echo "deb [trusted=yes] http://${NEXUS_HOST}:8081/repository/syspulse/ ${APT_DIST} ${APT_COMPONENT}" \
+              printf "deb [trusted=yes] http://%s:8081/repository/syspulse/ %s %s\n" \
+                "${NEXUS_HOST}" "${APT_DIST}" "${APT_COMPONENT}" \
                 > /etc/apt/sources.list.d/syspulse.list
               apt-get update
               apt-get install -y syspulse
@@ -81,7 +79,6 @@ jobs:
               syspulse --version
               syspulse
             '
-          echo "Verification passed."
 
       - name: Save .deb as artifact
         if: always()
